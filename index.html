@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CS:GO in information — Игровой клиент</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, sans-serif; user-select: none; }
+        body { overflow: hidden; background: #171a21; color: #c7d5e0; }
+        #steam-auth { position: fixed; inset: 0; background: radial-gradient(circle at top, #2a475e 0%, #171a21 75%); display: flex; align-items: center; justify-content: center; z-index: 100; }
+        .steam-box { background: #181a21; padding: 32px; border-radius: 6px; width: 380px; box-shadow: 0 10px 30px rgba(0,0,0,0.8); border: 1px solid #2a475e; }
+        .steam-logo { font-size: 24px; font-weight: bold; color: #fff; letter-spacing: 2px; margin-bottom: 6px; display: flex; align-items: center; gap: 10px; }
+        .steam-sub { font-size: 12px; color: #66c0f4; margin-bottom: 22px; text-transform: uppercase; }
+        .s-label { font-size: 12px; color: #1999ff; font-weight: bold; margin-bottom: 5px; display: block; text-transform: uppercase; }
+        .s-input { width: 100%; padding: 10px; background: #32353c; border: 1px solid #26282d; color: #fff; border-radius: 3px; margin-bottom: 16px; font-size: 15px; outline: none; }
+        .s-input:focus { border-color: #66c0f4; background: #393c44; }
+        .s-btn { width: 100%; padding: 12px; background: linear-gradient(90deg, #06BFFF 0%, #2D73FF 100%); border: none; border-radius: 3px; color: #fff; font-size: 16px; font-weight: bold; cursor: pointer; }
+        .s-btn:hover { filter: brightness(1.1); }
+        .s-err { color: #ff5252; font-size: 13px; margin-top: 10px; text-align: center; min-height: 18px; }
+        #lobby { position: fixed; inset: 0; display: none; z-index: 20; pointer-events: none; }
+        .top-nav { height: 60px; background: rgba(23, 26, 33, 0.92); border-bottom: 1px solid #2a475e; display: flex; align-items: center; justify-content: space-between; padding: 0 25px; pointer-events: auto; }
+        .nav-tabs { display: flex; gap: 15px; }
+        .tab-btn { background: transparent; border: none; color: #8f98a0; font-size: 16px; font-weight: bold; cursor: pointer; padding: 8px 14px; border-radius: 4px; }
+        .tab-btn.active, .tab-btn:hover { color: #fff; background: #2a475e; }
+        .profile-badge { display: flex; align-items: center; gap: 12px; background: #1b2838; padding: 5px 12px; border-radius: 4px; border: 1px solid #66c0f4; cursor: pointer; }
+        #nav-ava { width: 36px; height: 36px; border-radius: 3px; object-fit: cover; border: 1px solid #66c0f4; background: #2a475e; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+        .money-tag { color: #ffd700; font-weight: bold; font-size: 15px; }
+        .panel-overlay { position: absolute; top: 75px; left: 25px; width: 420px; max-height: calc(100vh - 100px); overflow-y: auto; background: rgba(23, 26, 33, 0.94); border: 1px solid #2a475e; border-radius: 6px; padding: 20px; pointer-events: auto; display: none; }
+        .panel-overlay.show { display: block; }
+        .skin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+        .skin-card { background: #1b2838; border: 1px solid #2a475e; padding: 10px; border-radius: 5px; text-align: center; }
+        .skin-preview { height: 28px; border-radius: 3px; margin: 8px 0; border: 1px solid #444; }
+        .buy-btn { width: 100%; padding: 6px; background: #4caf50; color: #fff; border: none; border-radius: 3px; font-weight: bold; cursor: pointer; font-size: 13px; }
+        .buy-btn.owned { background: #2a475e; color: #66c0f4; }
+        .buy-btn.equipped { background: #ff9800; color: #000; }
+        .play-box { position: absolute; bottom: 30px; right: 30px; width: 320px; background: rgba(23, 26, 33, 0.94); border: 1px solid #2a475e; padding: 18px; border-radius: 6px; pointer-events: auto; }
+        .side-switch { display: flex; gap: 8px; margin: 12px 0; }
+        .side-btn { flex: 1; padding: 8px; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; opacity: 0.6; }
+        .side-btn.active { opacity: 1; outline: 2px solid #fff; }
+        .ava-list { display: flex; gap: 8px; margin: 10px 0; }
+        .ava-opt { width: 42px; height: 42px; background: #2a475e; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 22px; cursor: pointer; border: 2px solid transparent; }
+        .ava-opt.selected { border-color: #66c0f4; }
+        #hud { position: fixed; inset: 0; pointer-events: none; display: none; z-index: 10; }
+        #crosshair { position: absolute; top: 50%; left: 50%; width: 16px; height: 16px; transform: translate(-50%, -50%); }
+        #crosshair::before, #crosshair::after { content: ''; position: absolute; background: #00ff00; }
+        #crosshair::before { top: 7px; left: 0; width: 16px; height: 2px; }
+        #crosshair::after { top: 0; left: 7px; width: 2px; height: 16px; }
+        #scope { position: absolute; inset: 0; background: radial-gradient(circle, transparent 20%, #000 21%); display: none; }
+        #top-bar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.7); color: #fff; padding: 6px 18px; border-radius: 4px; font-size: 15px; }
+        #bottom-left { position: absolute; bottom: 18px; left: 20px; color: #fff; font-size: 28px; font-weight: bold; text-shadow: 2px 2px 0 #000; }
+        #bottom-right { position: absolute; bottom: 18px; right: 20px; color: #ff9800; font-size: 24px; font-weight: bold; text-shadow: 2px 2px 0 #000; text-align: right; }
+    </style>
+    <script src="https://cloudflare.com"></script>
+    <script src="https://unpkg.com"></script>
+</head>
+<body>
+<div id="steam-auth">
+    <div class="steam-box">
+        <div class="steam-logo">🛡️ STEAM GUARD</div>
+        <div class="steam-sub">CS:GO in information — Вход в аккаунт</div>
+        <label class="s-label">Имя аккаунта (Никнейм)</label>
+        <input type="text" id="auth-nick" class="s-input" maxlength="16" placeholder="Введи никнейм...">
+        <label class="s-label">Пароль (Защита профиля)</label>
+        <input type="password" id="auth-pass" class="s-input" maxlength="24" placeholder="Введи пароль...">
+        <button class="s-btn" onclick="steamLogin()">Войти / Создать аккаунт</button>
+        <div class="s-err" id="auth-err"></div>
+    </div>
+</div>
+
+<div id="lobby">
+    <div class="top-nav">
+        <div class="nav-tabs">
+            <button class="tab-btn active" onclick="openTab('none', this)">ГЛАВНАЯ (АГЕНТ)</button>
+            <button class="tab-btn" onclick="openTab('shop', this)">🛒 МАГАЗИН СКИНОВ</button>
+            <button class="tab-btn" onclick="openTab('profile', this)">👤 ПРОФИЛЬ И АВАТАР</button>
+        </div>
+        <div class="profile-badge" onclick="openTab('profile', document.querySelectorAll('.tab-btn')[2])">
+            <div id="nav-ava">🪖</div>
+            <div>
+                <div id="nav-nick" style="color:#fff; font-weight:bold; font-size:14px;">Player</div>
+                <div class="money-tag">💰 <span id="nav-money">1500</span></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="panel-shop" class="panel-overlay">
+        <h3 style="color:#fff;">Магазин раскрасок оружия</h3>
+        <p style="font-size:12px; color:#8f98a0;">Зарабатывай +150 💰 за каждый фраг в бою!</p>
+        <div class="skin-grid" id="shop-items"></div>
+    </div>
+
+    <div id="panel-profile" class="panel-overlay">
+        <h3 style="color:#fff;">Настройка профиля Steam</h3>
+        <p style="font-size:12px; color:#8f98a0; margin-top:10px;">Выбери стандартный аватар:</p>
+        <div class="ava-list" id="ava-presets">
+            <div class="ava-opt selected" onclick="setPresetAva('🪖', this)">🪖</div>
+            <div class="ava-opt" onclick="setPresetAva('💀', this)">💀</div>
+            <div class="ava-opt" onclick="setPresetAva('🎯', this)">🎯</div>
+            <div class="ava-opt" onclick="setPresetAva('🐺', this)">🐺</div>
+            <div class="ava-opt" onclick="setPresetAva('🔥', this)">🔥</div>
+        </div>
+        <p style="font-size:12px; color:#8f98a0; margin-top:12px;">Или загрузи свою картинку с ПК:</p>
+        <input type="file" accept="image/*" onchange="uploadAva(event)" style="margin-top:6px; font-size:12px; color:#fff;">
+        <hr style="border-color:#2a475e; margin:16px 0;">
+        <button onclick="logoutSteam()" style="background:#c62828; color:#fff; border:none; padding:8px 14px; border-radius:4px; cursor:pointer; font-weight:bold;">Выйти из аккаунта</button>
+    </div>
+
+    <div class="play-box">
+        <div style="font-size:12px; color:#66c0f4;">ТВОЙ ID КОМНАТЫ:</div>
+        <div style="display:flex; gap:6px; margin:6px 0 12px 0;">
+            <b id="my-id" style="color:#00e676; font-size:14px; flex:1; overflow:hidden; text-overflow:ellipsis;">Загрузка...</b>
+            <button onclick="copyId()" style="background:#2a475e; color:#fff; border:none; padding:4px 8px; border-radius:3px; cursor:pointer; font-size:12px;">Копировать</button>
+        </div>
+        <div style="display:flex; gap:6px; margin-bottom:14px;">
+            <input type="text" id="join-id" placeholder="Вставь ID друга" style="flex:1; padding:7px; background:#111; border:1px solid #444; color:#fff; border-radius:3px; font-size:13px;">
+            <button onclick="connectToFriend()" style="background:#2a475e; color:#fff; border:none; padding:7px 10px; border-radius:3px; cursor:pointer; font-weight:bold;">Войти</button>
+        </div>
+        <div style="font-size:12px; color:#8f98a0;">Сторона агента:</div>
+        <div class="side-switch">
+            <button class="side-btn active" id="btn-ct" style="background:#1976d2; color:#fff;" onclick="setLobbySide('CT')">СПЕЦНАЗ (CT)</button>
+            <button class="side-btn" id="btn-t" style="background:#d32f2f; color:#fff;" onclick="setLobbySide('T')">ТЕРРОРИСТЫ (T)</button>
+        </div>
+        <button onclick="startMatch()" style="width:100%; padding:13px; background:#4caf50; color:#fff; border:none; border-radius:4px; font-size:17px; font-weight:bold; cursor:pointer; margin-top:6px;">ИГРАТЬ</button>
+    </div>
+</div>
+
+<div id="hud">
+    <div id="top-bar">CT: <b id="score-ct" style="color:#4fc3f7;">0</b> | T: <b id="score-t" style="color:#ef5350;">0</b> | Фраги: <b id="frags">0</b> | Игроков: <b id="players-count">1</b></div>
+    <div id="scope"></div>
+    <div id="crosshair"></div>
+    <div id="bottom-left"><span id="hp">+ 100</span></div>
+    <div id="bottom-right"><div id="ammo">30 / 90</div><div id="wep-name" style="font-size:14px; color:#ddd;">AK-47</div></div>
+</div>
+<script>
+    let user = null;
+    function hashPass(str) {
+        let h = 0;
+        for (let i = 0; i < str.length; i++) { h = ((h << 5) - h) + str.charCodeAt(i); h |= 0; }
+        return 'sg_' + Math.abs(h).toString(16);
+    }
+    function sanitize(str) { return str.replace(/[<>&"'\/]/g, '').trim(); }
+
+    const SKINS_DB = [
+        { id: 'ak_default', wep: 'ak', name: 'AK-47 Стандарт', price: 0, color: 0x222222, css: '#222' },
+        { id: 'ak_asiimov', wep: 'ak', name: 'AK-47 Азимов', price: 500, color: 0xff6d00, css: 'linear-gradient(45deg, #fff 40%, #ff6d00 40%, #111 85%)' },
+        { id: 'ak_redline', wep: 'ak', name: 'AK-47 Красная линия', price: 400, color: 0xb71c1c, css: 'linear-gradient(90deg, #111 70%, #d50000 70%)' },
+        { id: 'awp_dragon', wep: 'awp', name: 'AWP История о драконе', price: 900, color: 0xffd600, css: 'linear-gradient(45deg, #ffd600, #e65100)' },
+        { id: 'deagle_blaze', wep: 'deagle', name: 'Deagle Пламя', price: 350, color: 0xff3d00, css: 'linear-gradient(90deg, #111, #ff3d00)' },
+        { id: 'knife_fade', wep: 'knife', name: 'Керамбит Градиент', price: 800, color: 0xe040fb, css: 'linear-gradient(45deg, #ffeb3b, #ff4081, #7c4dff)' }
+    ];
+
+    function steamLogin() {
+        const rawNick = sanitize(document.getElementById('auth-nick').value);
+        const pass = document.getElementById('auth-pass').value;
+        const err = document.getElementById('auth-err');
+        if (rawNick.length < 3) { err.innerText = 'Никнейм должен быть от 3 символов!'; return; }
+        if (pass.length < 4) { err.innerText = 'Пароль должен быть от 4 символов!'; return; }
+
+        const dbKey = 'cs_info_acc_' + rawNick.toLowerCase();
+        const saved = localStorage.getItem(dbKey);
+        const pHash = hashPass(pass);
+
+        if (saved) {
+            const parsed = JSON.parse(saved);
+            if (parsed.passHash !== pHash) { err.innerText = 'Неверный пароль от этого аккаунта!'; return; }
+            user = parsed;
+        } else {
+            user = {
+                nick: rawNick, passHash: pHash, money: 1500, avaType: 'emoji', avaVal: '🪖',
+                owned: ['ak_default'], equipped: { ak: 'ak_default', deagle: null, awp: null, knife: null }
+            };
+            saveUser();
+        }
+        localStorage.setItem('cs_info_last_user', dbKey);
+        enterLobby();
+    }
+
+    function saveUser() {
+        if (user) localStorage.setItem('cs_info_acc_' + user.nick.toLowerCase(), JSON.stringify(user));
+    }
+
+    function logoutSteam() {
+        localStorage.removeItem('cs_info_last_user');
+        location.reload();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+        const last = localStorage.getItem('cs_info_last_user');
+        if (last && localStorage.getItem(last)) {
+            user = JSON.parse(localStorage.getItem(last));
+            enterLobby();
+        }
+    });
+
+    function enterLobby() {
+        document.getElementById('steam-auth').style.display = 'none';
+        document.getElementById('lobby').style.display = 'block';
+        updateProfileUI();
+        renderShop();
+        applyWeaponSkins();
+    }
+
+    function updateProfileUI() {
+        document.getElementById('nav-nick').innerText = user.nick;
+        document.getElementById('nav-money').innerText = user.money;
+        const avaBox = document.getElementById('nav-ava');
+        if (user.avaType === 'img') avaBox.innerHTML = `<img src="${user.avaVal}" style="width:100%;height:100%;object-fit:cover;">`;
+        else avaBox.innerText = user.avaVal;
+    }
+
+    function setPresetAva(emoji, el) {
+        user.avaType = 'emoji'; user.avaVal = emoji;
+        document.querySelectorAll('.ava-opt').forEach(x => x.classList.remove('selected'));
+        el.classList.add('selected');
+        saveUser(); updateProfileUI();
+    }
+
+    function uploadAva(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+            user.avaType = 'img'; user.avaVal = ev.target.result;
+            saveUser(); updateProfileUI();
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function openTab(name, btn) {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('panel-shop').classList.toggle('show', name === 'shop');
+        document.getElementById('panel-profile').classList.toggle('show', name === 'profile');
+    }
+
+    function renderShop() {
+        const box = document.getElementById('shop-items');
+        box.innerHTML = '';
+        SKINS_DB.forEach(s => {
+            const isOwned = user.owned.includes(s.id);
+            const isEq = user.equipped[s.wep] === s.id;
+            let btnText = `Купить (${s.price} 💰)`;
+            let btnClass = 'buy-btn';
+            if (isEq) { btnText = 'Надето'; btnClass += ' equipped'; }
+            else if (isOwned) { btnText = 'Надеть'; btnClass += ' owned'; }
+
+            box.innerHTML += `
+                <div class="skin-card">
+                    <div style="font-size:13px; color:#fff; font-weight:bold;">${s.name}</div>
+                    <div class="skin-preview" style="background:${s.css};"></div>
+                    <button class="${btnClass}" onclick="buyOrEquip('${s.id}')">${btnText}</button>
+                </div>`;
+        });
+    }
+
+    function buyOrEquip(skinId) {
+        const s = SKINS_DB.find(x => x.id === skinId);
+        if (!user.owned.includes(skinId)) {
+            if (user.money < s.price) { alert('Не хватает монет! Сделай пару фрагов в игре.'); return; }
+            user.money -= s.price;
+            user.owned.push(skinId);
+        }
+        user.equipped[s.wep] = skinId;
+        saveUser(); updateProfileUI(); renderShop(); applyWeaponSkins();
+    }
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x1b2838);
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 200);
+    const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+    renderer.setPixelRatio(1);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.95));
+
+    const agentGroup = new THREE.Group();
+    const agentBodyMat = new THREE.MeshLambertMaterial({ color: 0x1976d2 });
+    const agentBody = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.3, 0.45), agentBodyMat);
+    agentBody.position.y = 0.65;
+    const agentHead = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), new THREE.MeshLambertMaterial({ color: 0xffcc99 }));
+    agentHead.position.y = 1.55;
+    const agentVisor = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.14, 0.44), new THREE.MeshLambertMaterial({ color: 0x111111 }));
+    agentVisor.position.y = 1.6;
+    const agentGunMat = new THREE.MeshLambertMaterial({ color: 0x222222 });
+    const agentGun = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 0.9), agentGunMat);
+    agentGun.position.set(0.45, 0.9, 0.35);
+    agentGroup.add(agentBody, agentHead, agentVisor, agentGun);
+    agentGroup.position.set(0, -0.9, -2.6);
+    scene.add(agentGroup);
+
+    const mapGroup = new THREE.Group();
+    mapGroup.visible = false;
+    scene.add(mapGroup);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(76, 76), new THREE.MeshLambertMaterial({ color: 0xd8bc8c }));
+    floor.rotation.x = -Math.PI / 2;
+    mapGroup.add(floor);
+
+    const obstacles = [];
+    function addBlock(x, y, z, w, h, d, col) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: col }));
+        m.position.set(x, y, z);
+        mapGroup.add(m);
+        obstacles.push({ minX: x - w/2 - 0.45, maxX: x + w/2 + 0.45, minZ: z - d/2 - 0.45, maxZ: z + d/2 + 0.45, topY: y + h/2 });
+    }
+    addBlock(0, 3, -38, 76, 6, 2, 0xb5986b); addBlock(0, 3, 38, 76, 6, 2, 0xb5986b);
+    addBlock(-38, 3, 0, 2, 6, 76, 0xb5986b); addBlock(38, 3, 0, 2, 6, 76, 0xb5986b);
+    [[0,1.5,-16],[3.2,1.5,-16],[1.5,4.5,-16],[-16,1.5,14],[16,1.5,-14],[-18,1.5,-18],[18,1.5,16],[0,1.5,18]].forEach(b => addBlock(b[0], b[1], b[2], 3, 3, 3, 0x8d5b2d));
+
+    const gunMat = new THREE.MeshLambertMaterial({ color: 0x222222 });
+    const gun = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 0.75), gunMat);
+    gun.position.set(0.28, -0.22, -0.45);
+    gun.visible = false;
+    camera.add(gun);
+    scene.add(camera);
+
+    const weapons = {
+        ak: { name: 'AK-47', dmg: 35, head: 100, rate: 120, mag: 30, ammo: 30, res: 90, auto: true, spd: 0.15, col: 0x222222, len: 0.8 },
+        deagle: { name: 'Desert Eagle', dmg: 55, head: 100, rate: 320, mag: 7, ammo: 7, res: 35, auto: false, spd: 0.17, col: 0xcccccc, len: 0.45 },
+        awp: { name: 'AWP', dmg: 100, head: 100, rate: 1100, mag: 5, ammo: 5, res: 20, auto: false, spd: 0.12, col: 0x2e4d2e, len: 1.1 },
+        knife: { name: 'Нож', dmg: 55, head: 100, rate: 380, mag: -1, ammo: 1, res: 0, auto: false, spd: 0.21, col: 0x888888, len: 0.35 }
+    };
+
+    function applyWeaponSkins() {
+        if (!user) return;
+        ['ak', 'deagle', 'awp', 'knife'].forEach(w => {
+            const eqId = user.equipped[w];
+            const found = SKINS_DB.find(x => x.id === eqId);
+            if (found) weapons[w].col = found.color;
+        });
+        gunMat.color.setHex(weapons[curWep].col);
+        agentGunMat.color.setHex(weapons[curWep].col);
+    }
+
+    let inMatch = false, myTeam = 'CT', curWep = 'ak', lastShot = 0, firing = false, scoped = false, reloading = false;
+    let hp = 100, frags = 0, scoreCT = 0, scoreT = 0;
+
+    function setLobbySide(side) {
+        myTeam = side;
+        document.getElementById('btn-ct').classList.toggle('active', side === 'CT');
+        document.getElementById('btn-t').classList.toggle('active', side === 'T');
+        agentBodyMat.color.setHex(side === 'CT' ? 0x1976d2 : 0xd32f2f);
+    }
+
+    function startMatch() {
+        inMatch = true;
+        document.getElementById('lobby').style.display = 'none';
+        document.getElementById('hud').style.display = 'block';
+        agentGroup.visible = false;
+        mapGroup.visible = true;
+        gun.visible = true;
+        scene.background = new THREE.Color(0x9dc8e4);
+        respawn();
+        renderer.domElement.requestPointerLock();
+    }
+
+    function updateHUD() {
+        const w = weapons[curWep];
+        document.getElementById('hp').innerText = `+ ${hp}`;
+        document.getElementById('wep-name').innerText = reloading ? 'ПЕРЕЗАРЯДКА...' : w.name;
+        document.getElementById('ammo').innerText = w.mag === -1 ? '∞' : `${w.ammo} / ${w.res}`;
+    }
+
+    function selectWep(k) {
+        if (reloading) return;
+        curWep = k;
+        if (scoped) setScope(false);
+        gunMat.color.setHex(weapons[k].col);
+        gun.scale.z = weapons[k].len / 0.75;
+        updateHUD();
+    }
+
+    function reloadWep() {
+        const w = weapons[curWep];
+        if (reloading || w.mag === -1 || w.ammo === w.mag || w.res <= 0) return;
+        reloading = true;
+        if (scoped) setScope(false);
+        updateHUD();
+        setTimeout(() => {
+            const take = Math.min(w.mag - w.ammo, w.res);
+            w.ammo += take; w.res -= take;
+            reloading = false;
+            updateHUD();
+        }, 1200);
+    }
+
+    function setScope(st) {
+        if (curWep !== 'awp') return;
+        scoped = st !== undefined ? st : !scoped;
+        camera.fov = scoped ? 24 : 75;
+        camera.updateProjectionMatrix();
+        document.getElementById('scope').style.display = scoped ? 'block' : 'none';
+        document.getElementById('crosshair').style.display = scoped ? 'none' : 'block';
+        gun.visible = !scoped;
+    }
+    const keys = {};
+    let yaw = 0, pitch = 0, velY = 0, grounded = true, eyeHeight = 1.7;
+    document.addEventListener('keydown', e => {
+        keys[e.code] = true;
+        if (!inMatch) return;
+        if (e.code === 'Digit1') selectWep('ak');
+        if (e.code === 'Digit2') selectWep('deagle');
+        if (e.code === 'Digit3') selectWep('awp');
+        if (e.code === 'Digit4') selectWep('knife');
+        if (e.code === 'KeyR') reloadWep();
+    });
+    document.addEventListener('keyup', e => keys[e.code] = false);
+    document.addEventListener('mousemove', e => {
+        if (inMatch && document.pointerLockElement === renderer.domElement) {
+            const s = scoped ? 0.0006 : 0.002;
+            yaw -= e.movementX * s;
+            pitch = Math.max(-1.5, Math.min(1.5, pitch - e.movementY * s));
+            camera.rotation.order = 'YXZ';
+            camera.rotation.y = yaw;
+            camera.rotation.x = pitch;
+        }
+    });
+    document.addEventListener('mousedown', e => {
+        if (!inMatch || document.pointerLockElement !== renderer.domElement) return;
+        if (e.button === 0) { firing = true; shoot(); }
+        if (e.button === 2) setScope();
+    });
+    document.addEventListener('mouseup', e => { if (e.button === 0) firing = false; });
+    document.addEventListener('contextmenu', e => e.preventDefault());
+
+    function respawn() {
+        hp = 100;
+        camera.position.set((Math.random() - 0.5) * 30, 1.7, myTeam === 'CT' ? 30 : -30);
+        updateHUD();
+    }
+
+    renderer.domElement.addEventListener('click', () => {
+        if (inMatch) renderer.domElement.requestPointerLock();
+    });
+
+    function copyId() {
+        navigator.clipboard.writeText(document.getElementById('my-id').innerText);
+        alert('ID скопирован!');
+    }
+
+    const peer = new Peer();
+    const conns = {}, players = {};
+    peer.on('open', id => { document.getElementById('my-id').innerText = id; });
+    peer.on('connection', c => initConn(c));
+    function connectToFriend() {
+        const fid = document.getElementById('join-id').value.trim();
+        if (fid && fid !== peer.id) initConn(peer.connect(fid));
+    }
+    function initConn(c) {
+        c.on('open', () => {
+            conns[c.peer] = c;
+            document.getElementById('players-count').innerText = Object.keys(conns).length + 1;
+            c.send({ type: 'peers', list: Object.keys(conns) });
+        });
+        c.on('data', d => {
+            if (d.type === 'pos') syncPlayer(c.peer, d);
+            else if (d.type === 'hit' && d.to === peer.id) getHit(d.dmg, c.peer, d.team);
+            else if (d.type === 'kill') {
+                if (d.by === peer.id) {
+                    frags++; document.getElementById('frags').innerText = frags;
+                    user.money += 150; saveUser();
+                }
+                if (d.byTeam === 'CT') scoreCT++; else scoreT++;
+                document.getElementById('score-ct').innerText = scoreCT;
+                document.getElementById('score-t').innerText = scoreT;
+            } else if (d.type === 'peers') {
+                d.list.forEach(id => { if (id !== peer.id && !conns[id]) initConn(peer.connect(id)); });
+            }
+        });
+        c.on('close', () => {
+            if (players[c.peer]) { mapGroup.remove(players[c.peer].group); delete players[c.peer]; }
+            delete conns[c.peer];
+            document.getElementById('players-count').innerText = Object.keys(conns).length + 1;
+        });
+    }
+    function syncPlayer(id, d) {
+        if (!players[id]) {
+            const g = new THREE.Group();
+            const col = d.team === 'CT' ? 0x1e88e5 : 0xe53935;
+            const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.2, 0.45), new THREE.MeshLambertMaterial({ color: col }));
+            body.position.y = 0.6; body.userData = { pid: id, head: false };
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), new THREE.MeshLambertMaterial({ color: 0xffcc99 }));
+            head.position.y = 1.45; head.userData = { pid: id, head: true };
+            g.add(body); g.add(head);
+            mapGroup.add(g);
+            players[id] = { group: g, meshes: [body, head] };
+        }
+        players[id].group.position.set(d.x, d.y - 1.7, d.z);
+        players[id].group.rotation.y = d.ry;
+    }
+
+    const ray = new THREE.Raycaster();
+    function shoot() {
+        const now = Date.now(), w = weapons[curWep];
+        if (reloading || now - lastShot < w.rate - 10) return;
+        if (w.mag !== -1) {
+            if (w.ammo <= 0) { reloadWep(); return; }
+            w.ammo--; updateHUD();
+        }
+        lastShot = now;
+        gun.position.z = -0.32;
+        setTimeout(() => gun.position.z = -0.45, 65);
+        ray.setFromCamera(new THREE.Vector2(0, 0), camera);
+        ray.far = curWep === 'knife' ? 3.2 : 150;
+        const targets = Object.values(players).flatMap(p => p.meshes);
+        const hits = ray.intersectObjects(targets);
+        if (hits.length > 0) {
+            const obj = hits[0].object;
+            sendAll({ type: 'hit', to: obj.userData.pid, dmg: obj.userData.head ? w.head : w.dmg, team: myTeam });
+        }
+        if (scoped) setScope(false);
+    }
+
+    function getHit(dmg, byId, byTeam) {
+        hp -= Math.min(100, Math.max(0, dmg));
+        if (hp <= 0) {
+            sendAll({ type: 'kill', by: byId, byTeam: byTeam });
+            respawn();
+        } else updateHUD();
+    }
+
+    function sendAll(m) { Object.values(conns).forEach(c => { if (c.open) c.send(m); }); }
+    function collide(nx, nz) {
+        for (let b of obstacles) {
+            if (nx > b.minX && nx < b.maxX && nz > b.minZ && nz < b.maxZ && camera.position.y - 1.5 < b.topY) return true;
+        }
+        return false;
+    }
+
+    function loop() {
+        requestAnimationFrame(loop);
+        if (!inMatch) {
+            agentGroup.rotation.y += 0.012;
+            renderer.render(scene, camera);
+            return;
+        }
+        if (firing && weapons[curWep].auto) shoot();
+        const targetEye = keys['ControlLeft'] ? 1.1 : 1.7;
+        eyeHeight += (targetEye - eyeHeight) * 0.2;
+        let spd = weapons[curWep].spd * (keys['ControlLeft'] ? 0.55 : 1);
+        const fwd = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+        const rgt = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+        let mx = 0, mz = 0;
+        if (keys['KeyW']) { mx += fwd.x * spd; mz += fwd.z * spd; }
+        if (keys['KeyS']) { mx -= fwd.x * spd; mz -= fwd.z * spd; }
+        if (keys['KeyA']) { mx -= rgt.x * spd; mz -= rgt.z * spd; }
+        if (keys['KeyD']) { mx += rgt.x * spd; mz += rgt.z * spd; }
+        if (!collide(camera.position.x + mx, camera.position.z)) camera.position.x += mx;
+        if (!collide(camera.position.x, camera.position.z + mz)) camera.position.z += mz;
+        if (keys['Space'] && grounded) { velY = 0.25; grounded = false; }
+        camera.position.y += velY;
+        if (camera.position.y > eyeHeight) velY -= 0.015;
+        else { camera.position.y = eyeHeight; velY = 0; grounded = true; }
+        sendAll({ type: 'pos', x: camera.position.x, y: camera.position.y, z: camera.position.z, ry: yaw, team: myTeam });
+        renderer.render(scene, camera);
+    }
+    loop();
+</script>
+</body>
+</html>
